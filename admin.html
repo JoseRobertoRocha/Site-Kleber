@@ -80,6 +80,7 @@
     <nav class="flex items-center gap-1 mb-10 overflow-x-auto pb-1 border-b border-white/10">
       <button type="button" @click="tab='dashboard'" class="adm-tab" :class="{active: tab==='dashboard'}">Dashboard</button>
       <button type="button" @click="tab='projects'; closeForm()" class="adm-tab" :class="{active: tab==='projects'}">Projetos</button>
+      <button type="button" @click="tab='certificates'; closeCertForm()" class="adm-tab" :class="{active: tab==='certificates'}">Certificados</button>
       <button type="button" @click="tab='messages'" class="adm-tab" :class="{active: tab==='messages'}">
         Mensagens
         <span x-show="unreadCount" x-text="unreadCount" class="bg-[#FF6B2B] text-white text-[10px] font-bold rounded-full min-w-[1.1rem] h-[1.1rem] px-1 flex items-center justify-center"></span>
@@ -368,6 +369,112 @@
             <span x-text="saving ? 'Salvando…' : 'Salvar'"></span>
           </button>
           <button type="button" @click="closeForm()" class="adm-btn adm-btn-ghost">Cancelar</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- ─────────────── CERTIFICADOS ─────────────── -->
+    <div x-show="tab==='certificates'" x-cloak>
+
+      <div x-show="!certFormOpen">
+        <div class="flex items-center justify-between mb-5">
+          <p class="text-sm text-zinc-400" x-text="certificates.length + ' certificado(s)'"></p>
+          <button @click="openNewCert()" class="adm-btn adm-btn-primary">+ Novo certificado</button>
+        </div>
+
+        <p x-show="loadingCertificates" class="text-sm text-zinc-400">Carregando…</p>
+        <p x-show="!loadingCertificates && !certificates.length" class="text-sm text-zinc-500">Nenhum certificado cadastrado ainda.</p>
+
+        <div class="space-y-3">
+          <template x-for="(c, idx) in certificates" :key="c.id">
+            <div class="adm-card p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <div class="flex items-center gap-4 min-w-0 flex-1">
+                <img :src="c.image_url" class="w-20 h-16 rounded-lg object-cover shrink-0 bg-zinc-800" :alt="c.title">
+                <div class="min-w-0 flex-1">
+                  <p class="font-medium truncate" x-text="c.title"></p>
+                  <p class="text-xs text-zinc-400 truncate" x-text="c.issuer"></p>
+                  <div class="flex gap-2 mt-1.5">
+                    <span class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full" :class="c.published ? 'bg-emerald-500/15 text-emerald-400' : 'bg-zinc-700/50 text-zinc-400'" x-text="c.published ? 'Publicado' : 'Rascunho'"></span>
+                    <span x-show="!c.file_url" class="text-[10px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Sem arquivo</span>
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap sm:shrink-0 sm:justify-end">
+                <button @click="moveCert(idx, -1)" :disabled="idx===0" class="adm-btn adm-btn-ghost px-2.5" title="Mover para cima">↑</button>
+                <button @click="moveCert(idx, 1)" :disabled="idx===certificates.length-1" class="adm-btn adm-btn-ghost px-2.5" title="Mover para baixo">↓</button>
+                <button @click="toggleCertPublished(c)" class="adm-btn adm-btn-ghost">Publicar/ocultar</button>
+                <button @click="openEditCert(c)" class="adm-btn adm-btn-ghost">Editar</button>
+                <button @click="removeCert(c)" class="adm-btn adm-btn-danger">Excluir</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- formulário -->
+      <form x-show="certFormOpen" @submit.prevent="saveCert()" class="space-y-8">
+
+        <div class="flex items-center justify-between">
+          <h2 class="font-display font-bold text-xl" x-text="certEditingId ? 'Editar certificado' : 'Novo certificado'"></h2>
+          <button type="button" @click="closeCertForm()" class="adm-btn adm-btn-ghost">← Voltar</button>
+        </div>
+
+        <p x-show="certSaveError" x-text="certSaveError" class="text-sm text-rose-400"></p>
+
+        <div class="adm-card p-6 grid sm:grid-cols-2 gap-5">
+          <div class="adm-field">
+            <label>Título / curso *</label>
+            <input class="adm-input" type="text" x-model="certForm.title" placeholder="Google Adwords" required>
+          </div>
+          <div class="adm-field">
+            <label>Instituição</label>
+            <input class="adm-input" type="text" x-model="certForm.issuer" placeholder="ComSchool">
+          </div>
+          <div class="adm-field flex items-center gap-6 sm:col-span-2 pt-1">
+            <label class="flex items-center gap-2 !mb-0 normal-case text-sm text-zinc-200"><input type="checkbox" x-model="certForm.published"> Publicado</label>
+            <div class="flex items-center gap-2">
+              <span class="text-sm text-zinc-400">Ordem</span>
+              <input class="adm-input w-20" type="number" x-model.number="certForm.display_order">
+            </div>
+          </div>
+        </div>
+
+        <div class="adm-card p-6">
+          <p class="font-display font-bold mb-1">Imagem de capa *</p>
+          <p class="text-xs text-zinc-500 mb-4">Aparece no card do site (proporção 4:3 fica melhor).</p>
+          <div class="flex items-center gap-4">
+            <img x-show="certForm.image_url" :src="certForm.image_url" class="w-36 h-28 rounded-lg object-cover bg-zinc-800">
+            <div>
+              <label class="adm-btn adm-btn-ghost cursor-pointer inline-flex">
+                Escolher imagem
+                <input type="file" accept="image/*" class="hidden" @change="uploadCertImage($event)">
+              </label>
+              <span class="text-xs text-zinc-400 ml-2" x-text="certForm.image_name || 'Nenhuma imagem escolhida'"></span>
+              <p x-show="uploadingCertImage" class="text-xs text-zinc-400 mt-2">Enviando…</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="adm-card p-6">
+          <p class="font-display font-bold mb-1">Arquivo para download (PDF ou imagem)</p>
+          <p class="text-xs text-zinc-500 mb-4">Usado no botão "Baixar certificado". Se ficar vazio, o botão baixa a imagem de capa.</p>
+          <div class="flex items-center gap-3 flex-wrap">
+            <label class="adm-btn adm-btn-ghost cursor-pointer inline-flex">
+              Escolher arquivo
+              <input type="file" accept="application/pdf,image/*" class="hidden" @change="uploadCertFile($event)">
+            </label>
+            <span class="text-xs text-zinc-400" x-text="certForm.file_name || 'Nenhum arquivo escolhido'"></span>
+            <a x-show="certForm.file_url" :href="certForm.file_url" target="_blank" rel="noopener" class="text-xs text-[#FF6B2B] hover:underline">Abrir ↗</a>
+            <button type="button" x-show="certForm.file_url" @click="certForm.file_url = null; certForm.file_name = ''" class="adm-btn adm-btn-danger">Remover</button>
+          </div>
+          <p x-show="uploadingCertFile" class="text-xs text-zinc-400 mt-2">Enviando…</p>
+        </div>
+
+        <div class="flex items-center gap-3 pb-10">
+          <button type="submit" class="adm-btn adm-btn-primary" :disabled="certSaving || uploadingCertImage || uploadingCertFile">
+            <span x-text="certSaving ? 'Salvando…' : 'Salvar'"></span>
+          </button>
+          <button type="button" @click="closeCertForm()" class="adm-btn adm-btn-ghost">Cancelar</button>
         </div>
       </form>
     </div>

@@ -17,6 +17,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase-client.js"></script>
 <script src="js/cases.js"></script>
+<script src="js/certificates.js"></script>
 <script src="js/settings.js"></script>
 <script src="js/index.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
@@ -403,7 +404,25 @@
       <h2 class="reveal d1 font-display font-bold text-4xl md:text-5xl text-zinc-900 dark:text-white">Certificados</h2>
     </div>
 
-    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <!-- certificados vindos do painel (tabela "certificates") -->
+    <div x-show="certificates !== null" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      <template x-for="c in (certificates || [])" :key="c.id">
+        <div class="cert-card">
+          <div class="cert-thumb"><img :src="c.image_url" :alt="'Certificado ' + c.title" loading="lazy"></div>
+          <div class="cert-body">
+            <p class="cert-issuer" x-text="c.issuer"></p>
+            <h3 class="cert-title" x-text="c.title"></h3>
+            <a :href="c.file_url || c.image_url" download target="_blank" rel="noopener" class="cert-download">
+              Baixar certificado
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+            </a>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- fallback fixo: aparece so se a leitura do banco falhar -->
+    <div x-show="certificates === null" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
 
       <div class="cert-card">
         <div class="cert-thumb"><img src="img/Curriculo/CertificadoGoogle.png" alt="Certificado Google Adwords" loading="lazy"></div>

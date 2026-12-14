@@ -7,6 +7,7 @@ function app() {
     caseOpen: null,
     hireModalOpen: false,
     cases: [],
+    certificates: null,
     settings: { whatsapp_url: '', instagram_url: '', linkedin_url: '', contact_email: '' },
     contactForm: { name: '', email: '', whatsapp: '', subject: 'novo_projeto', message: '', website: '' },
     contactSending: false,
@@ -41,6 +42,9 @@ function app() {
 
       await this.refreshCases();
       subscribeToProjectChanges(() => this.refreshCases());
+
+      this.certificates = await fetchCertificates();
+      subscribeToCertificateChanges(async () => { this.certificates = await fetchCertificates(); });
 
       this.settings = await fetchSiteSettings();
       subscribeToSettingsChanges(async () => { this.settings = await fetchSiteSettings(); });

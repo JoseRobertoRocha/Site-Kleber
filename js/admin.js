@@ -22,6 +22,19 @@ function emptyForm() {
   };
 }
 
+function emptyCertForm() {
+  return {
+    title: '',
+    issuer: '',
+    image_url: null,
+    image_name: '',
+    file_url: null,
+    file_name: '',
+    published: true,
+    display_order: 0,
+  };
+}
+
 function slugify(text) {
   const combiningMarks = new RegExp('[\\u0300-\\u036f]', 'g');
   return (text || '')
@@ -52,6 +65,16 @@ function adminApp() {
     saveError: '',
     uploadingMain: false,
     uploadingGallery: false,
+
+    certificates: [],
+    loadingCertificates: false,
+    certFormOpen: false,
+    certEditingId: null,
+    certForm: emptyCertForm(),
+    certSaving: false,
+    certSaveError: '',
+    uploadingCertImage: false,
+    uploadingCertFile: false,
 
     messages: [],
     loadingMessages: false,
@@ -144,6 +167,7 @@ function adminApp() {
 
     loadAll() {
       this.loadProjects();
+      this.loadCertificates();
       this.loadMessages();
       this.loadSettings();
       this.loadStorageUsage();
@@ -190,8 +214,10 @@ function adminApp() {
     async logout() {
       await window.sb.auth.signOut();
       this.projects = [];
+      this.certificates = [];
       this.messages = [];
       this.formOpen = false;
+      this.certFormOpen = false;
       this.tab = 'dashboard';
       this.sessionExpired = false;
     },
@@ -361,13 +387,13 @@ function adminApp() {
       return session?.access_token;
     },
 
-    async uploadFile(file) {
+    async uploadFile(file, folder = 'projects') {
       this.log('info', `Pedindo URL de upload para "${file.name}" (${file.type})…`);
       const token = await this.getAccessToken();
       const res = await fetch('/api/r2-upload-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ fileName: file.name, contentType: file.type, fileSize: file.size }),
+        body: JSON.stringify({ fileName: file.name, contentType: file.type, fileSize: file.size, folder }),
       });
       if (!res.ok) {
         const rawText = await res.text().catch(() => '');
@@ -387,7 +413,7 @@ function adminApp() {
       });
       if (!putRes.ok) {
         this.log('error', `Upload PUT ao R2 respondeu ${putRes.status}`);
-        throw new Error('Falha ao enviar imagem');
+        throw new Error('Falha ao enviar arquivo');
       }
 
       this.log('info', `Upload concluído: ${publicUrl}`);
@@ -513,6 +539,154 @@ function adminApp() {
         window.sb.from('projects').update({ display_order: orderA }).eq('id', b.id),
       ]);
       this.loadProjects();
+    },
+
+    // ─────────────── CERTIFICADOS ───────────────
+
+    async loadCertificates() {
+      this.loadingCertificates = true;
+      const { data, error } = await window.sb
+        .from('certificates')
+        .select('*')
+        .order('display_order', { ascending: true });
+      this.loadingCertificates = false;
+      if (error) {
+        this.log('error', `Falha ao carregar certificados: ${error.message}`);
+        this.checkAuthError(error.message);
+        return;
+      }
+      this.certificates = data || [];
+    },
+
+    openNewCert() {
+      this.certEditingId = null;
+      this.certForm = emptyCertForm();
+      const maxOrder = this.certificates.reduce((max, c) => Math.max(max, c.display_order || 0), 0);
+      this.certForm.display_order = maxOrder + 1;
+      this.certSaveError = '';
+      this.certFormOpen = true;
+    },
+
+    openEditCert(c) {
+      this.certEditingId = c.id;
+      this.certForm = {
+        title: c.title || '',
+        issuer: c.issuer || '',
+        image_url: c.image_url || null,
+        image_name: c.image_url ? 'Imagem atual' : '',
+        file_url: c.file_url || null,
+        file_name: c.file_url ? 'Arquivo atual' : '',
+        published: !!c.published,
+        display_order: c.display_order || 0,
+      };
+      this.certSaveError = '';
+      this.certFormOpen = true;
+    },
+
+    closeCertForm() {
+      this.certFormOpen = false;
+    },
+
+    async uploadCertImage(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      this.uploadingCertImage = true;
+      try {
+        this.certForm.image_url = await this.uploadFile(file, 'certificates');
+        this.certForm.image_name = file.name;
+      } catch (err) {
+        this.certSaveError = err.message;
+      } finally {
+        this.uploadingCertImage = false;
+        event.target.value = '';
+      }
+    },
+
+    async uploadCertFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.type.startsWith('image/')) {
+        this.certSaveError = 'O arquivo do certificado precisa ser PDF ou imagem.';
+        event.target.value = '';
+        return;
+      }
+      this.uploadingCertFile = true;
+      try {
+        this.certForm.file_url = await this.uploadFile(file, 'certificates');
+        this.certForm.file_name = file.name;
+      } catch (err) {
+        this.certSaveError = err.message;
+      } finally {
+        this.uploadingCertFile = false;
+        event.target.value = '';
+      }
+    },
+
+    async saveCert() {
+      this.certSaveError = '';
+      if (!this.certForm.title.trim()) {
+        this.certSaveError = 'Título é obrigatório.';
+        return;
+      }
+      if (!this.certForm.image_url) {
+        this.certSaveError = 'Envie a imagem de capa do certificado.';
+        return;
+      }
+
+      const payload = {
+        title: this.certForm.title.trim(),
+        issuer: this.certForm.issuer.trim(),
+        image_url: this.certForm.image_url,
+        file_url: this.certForm.file_url || null,
+        published: this.certForm.published,
+        display_order: Number(this.certForm.display_order) || 0,
+      };
+
+      this.certSaving = true;
+      const query = this.certEditingId
+        ? window.sb.from('certificates').update(payload).eq('id', this.certEditingId)
+        : window.sb.from('certificates').insert(payload);
+      const { error } = await query;
+      this.certSaving = false;
+
+      if (error) {
+        this.certSaveError = error.message;
+        this.log('error', `Falha ao salvar certificado "${payload.title}": ${error.message}`);
+        this.checkAuthError(error.message);
+        return;
+      }
+      this.log('info', `Certificado "${payload.title}" salvo.`);
+      this.certFormOpen = false;
+      this.loadCertificates();
+    },
+
+    async removeCert(c) {
+      if (!confirm(`Excluir o certificado "${c.title}"? Essa ação não pode ser desfeita.`)) return;
+      const { error } = await window.sb.from('certificates').delete().eq('id', c.id);
+      if (error) {
+        alert(error.message);
+        this.log('error', `Falha ao excluir certificado "${c.title}": ${error.message}`);
+        return;
+      }
+      this.log('info', `Certificado "${c.title}" excluído.`);
+      this.loadCertificates();
+    },
+
+    async toggleCertPublished(c) {
+      const { error } = await window.sb.from('certificates').update({ published: !c.published }).eq('id', c.id);
+      if (error) { alert(error.message); return; }
+      this.loadCertificates();
+    },
+
+    async moveCert(idx, direction) {
+      const other = this.certificates[idx + direction];
+      if (!other) return;
+      const current = this.certificates[idx];
+      await Promise.all([
+        window.sb.from('certificates').update({ display_order: other.display_order }).eq('id', current.id),
+        window.sb.from('certificates').update({ display_order: current.display_order }).eq('id', other.id),
+      ]);
+      this.loadCertificates();
     },
   };
 }

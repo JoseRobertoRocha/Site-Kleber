@@ -54,3 +54,16 @@ Passo a passo para colocar o painel `admin.html` no ar. Tudo usando os planos gr
 4. Abra `/principal.html` e `/projetos.html` — o novo projeto deve aparecer.
 
 Se o upload de imagem falhar com erro 401, confira se `SUPABASE_URL`/`SUPABASE_ANON_KEY` batem entre `js/supabase-client.js` e as env vars da Vercel (a function `api/r2-upload-url.js` usa essas mesmas variáveis para validar seu login).
+
+## 5. Certificados (aba "Certificados" do painel)
+
+Rode uma vez no **SQL Editor** do Supabase o arquivo `supabase/migration_certificates.sql`. Ele cria a tabela `certificates` e já cadastra os 5 certificados que estavam fixos no site. Enquanto a tabela não existir, a página principal continua mostrando os certificados fixos do HTML.
+
+## 6. Rodando localmente
+
+```
+npm install
+npm run dev
+```
+
+Abre em `http://localhost:3000/principal.html` (painel em `/admin.html`). O `npm run dev` serve o site e as functions de `/api`, como a Vercel. As variáveis ficam num arquivo `.env` na raiz (copie de `.env.example`; ele não vai para o Git). Sem as chaves do R2 o site e o painel funcionam, mas o upload de imagens/arquivos não.

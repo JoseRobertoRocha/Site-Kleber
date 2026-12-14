@@ -30,13 +30,17 @@ module.exports = async function handler(req, res) {
       return;
     }
 
-    const { fileName, contentType, fileSize } = req.body || {};
+    const { fileName, contentType, fileSize, folder } = req.body || {};
     if (!fileName || !contentType) {
       res.status(400).json({ error: 'fileName e contentType são obrigatórios' });
       return;
     }
-    if (!contentType.startsWith('image/')) {
-      res.status(400).json({ error: 'Apenas imagens são permitidas' });
+    // Pasta no bucket: lista fechada, nunca um caminho livre vindo do cliente.
+    const targetFolder = folder === 'certificates' ? 'certificates' : 'projects';
+    const isImage = contentType.startsWith('image/');
+    const isPdf = contentType === 'application/pdf';
+    if (!isImage && !(isPdf && targetFolder === 'certificates')) {
+      res.status(400).json({ error: targetFolder === 'certificates' ? 'Apenas imagens ou PDF são permitidos' : 'Apenas imagens são permitidas' });
       return;
     }
 
@@ -52,7 +56,7 @@ module.exports = async function handler(req, res) {
     }
 
     const safeExt = (fileName.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-    const key = `projects/${randomUUID()}.${safeExt}`;
+    const key = `${targetFolder}/${randomUUID()}.${safeExt}`;
 
     const command = new PutObjectCommand({
       Bucket: process.env.R2_BUCKET_NAME,
