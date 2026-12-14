@@ -445,11 +445,14 @@
           <div class="flex items-center gap-4">
             <img x-show="certForm.image_url" :src="certForm.image_url" class="w-36 h-28 rounded-lg object-cover bg-zinc-800">
             <div>
-              <label class="adm-btn adm-btn-ghost cursor-pointer inline-flex">
-                Escolher imagem
-                <input type="file" accept="image/*" class="hidden" @change="uploadCertImage($event)">
-              </label>
-              <span class="text-xs text-zinc-400 ml-2" x-text="certForm.image_name || 'Nenhuma imagem escolhida'"></span>
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="adm-btn adm-btn-ghost cursor-pointer inline-flex">
+                  <span x-text="certForm.image_url ? 'Alterar imagem' : 'Escolher imagem'"></span>
+                  <input type="file" accept="image/*" class="hidden" @change="uploadCertImage($event)">
+                </label>
+                <button type="button" x-show="certForm.image_url" :disabled="uploadingCertImage" @click="certForm.image_url = null; certForm.image_name = ''" class="adm-btn adm-btn-danger">Remover</button>
+                <span class="text-xs text-zinc-400" x-text="certForm.image_name || 'Nenhuma imagem escolhida'"></span>
+              </div>
               <p x-show="uploadingCertImage" class="text-xs text-zinc-400 mt-2">Enviando…</p>
             </div>
           </div>
